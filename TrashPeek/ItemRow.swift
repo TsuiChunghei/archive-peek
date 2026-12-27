@@ -525,7 +525,7 @@ struct ItemRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .padding(.leading, CGFloat(depth) * 18)
+            .padding(.leading, CGFloat(depth) * 10)
             .frame(width: width, alignment: .leading)
         case .fileExtension:
             Text(extensionText)

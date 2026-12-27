@@ -75,6 +75,10 @@ final class TrashStore: ObservableObject {
     @Published private(set) var folderChildren: [String: [TrashItem]] = [:]
     /// The folders whose contents are being read right now.
     @Published private(set) var loadingFolders: Set<String> = []
+    /// Folders that contain nothing the list would show. Probed for the top level
+    /// after a scan so an empty folder does not wear an expansion triangle before
+    /// it has ever been opened.
+    @Published private(set) var emptyFolders: Set<String> = []
 
     /// The rows the list shows.
     ///
@@ -159,10 +163,37 @@ final class TrashStore: ObservableObject {
         }.value
 
         guard case .success(let children) = result else { return }
+        if children.isEmpty {
+            emptyFolders.insert(path)
+        } else {
+            emptyFolders.remove(path)
+        }
         // Folders first, then by name — the order a file browser shows them in.
         folderChildren[path] = children.sorted {
             if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        // The sub-folders just appeared; find out which of them are themselves empty
+        // so none of them wears a triangle that leads nowhere.
+        await probeEmptyFolders(children)
+    }
+
+    /// Checks folders for emptiness without reading them fully.
+    ///
+    /// The check stops at the first visible entry, so a large folder is not
+    /// enumerated. Folders whose contents are already loaded are decided from those
+    /// contents instead.
+    private func probeEmptyFolders(_ candidates: [TrashItem]) async {
+        for folder in candidates where folder.kind == .folder {
+            let path = folder.url.path
+            guard folderChildren[path] == nil else { continue }
+            let url = folder.url
+            let hasContents = await Task.detached {
+                TrashScanner.hasVisibleContents(url)
+            }.value
+            if !hasContents && folderChildren[path] == nil {
+                emptyFolders.insert(path)
+            }
         }
     }
 
@@ -369,6 +400,9 @@ final class TrashStore: ObservableObject {
         deniedLocationIDs = denied
         message = failure
         selection = selection.filter { id in collected.contains { $0.id == id } }
+
+        emptyFolders = []
+        Task { await probeEmptyFolders(items) }
     }
 
     // MARK: - Measurement

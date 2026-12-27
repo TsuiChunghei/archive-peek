@@ -198,7 +198,10 @@ struct TrashPeekView: View {
     /// the same rule Finder uses for an empty folder.
     private func isExpandable(_ row: TrashTreeRow) -> Bool {
         guard row.item.isDirectory else { return false }
-        guard let children = store.folderChildren[row.item.url.path] else { return true }
+        let path = row.item.url.path
+        // Already known to hold nothing (only .DS_Store, for example): no triangle.
+        if store.emptyFolders.contains(path) { return false }
+        guard let children = store.folderChildren[path] else { return true }
         return children.contains { TrashTree.isListed($0, kind: store.kindFilter) }
     }
 

@@ -6,6 +6,16 @@ import Foundation
 /// sizes are left for `measure` so a first paint stays fast even with a huge trash.
 public struct TrashScanner: Sendable {
 
+    /// Finder's own bookkeeping inside a folder. The list hides these names, so the
+    /// measured size and the "is this folder empty?" check must hide them too —
+    /// otherwise a folder containing only `.DS_Store` looks empty but measures a
+    /// few KB and still offers an expansion triangle.
+    public static let finderMetadataNames: Set<String> = [".DS_Store", ".localized"]
+
+    public static func isFinderMetadata(_ url: URL) -> Bool {
+        finderMetadataNames.contains(url.lastPathComponent)
+    }
+
     public struct Options: Sendable {
         /// Finder metadata files are never interesting to a user; they are always hidden.
         public var hidesFinderMetadata = true
@@ -102,7 +112,7 @@ public struct TrashScanner: Sendable {
             if let maxItems, items.count >= maxItems { break }
 
             let name = url.lastPathComponent
-            if name == ".DS_Store" || name == ".localized" { continue }
+            if isFinderMetadata(url) { continue }
 
             let values = try? url.resourceValues(forKeys: [
                 .isDirectoryKey,
@@ -165,6 +175,13 @@ public struct TrashScanner: Sendable {
         for case let child as URL in enumerator {
             seen += 1
             if seen > entryLimit { return (size, files, true) }
+            // The same files the list hides are not part of the user's folder.
+            if isFinderMetadata(child) {
+                if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
             guard let values = try? child.resourceValues(forKeys: Set(keys)),
                   values.isRegularFile == true,
                   let bytes = values.fileSize else { continue }
@@ -173,6 +190,27 @@ public struct TrashScanner: Sendable {
         }
 
         return (size, files, false)
+    }
+
+    /// Whether a folder holds anything the list would show.
+    ///
+    /// Stops at the first non-metadata entry, so a large non-empty folder costs only
+    /// a short read; a genuinely empty folder is answered immediately. An unreadable
+    /// folder reports `true` on purpose: the user should still be able to open it and
+    /// see the access error rather than having the triangle silently disappear.
+    public static func hasVisibleContents(_ url: URL) -> Bool {
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: nil,
+            options: [.skipsSubdirectoryDescendants],
+            errorHandler: { _, _ in true }
+        ) else {
+            return true
+        }
+        for case let child as URL in enumerator {
+            if !isFinderMetadata(child) { return true }
+        }
+        return false
     }
 
     // MARK: - Put-back

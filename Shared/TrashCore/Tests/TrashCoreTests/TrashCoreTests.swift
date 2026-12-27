@@ -367,6 +367,33 @@ struct TrashCoreTests {
         #expect(!result.isPartial)
     }
 
+    @Test("Finder metadata is not a visible file when measuring or checking emptiness")
+    func finderMetadataDoesNotCountAsContent() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("trashcore-empty-\(UUID().uuidString)", isDirectory: true)
+        let empty = root.appendingPathComponent("only-metadata", isDirectory: true)
+        let visible = root.appendingPathComponent("has-a-file", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: visible, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data("finder bookkeeping".utf8).write(to: empty.appendingPathComponent(".DS_Store"))
+        try Data().write(to: empty.appendingPathComponent(".localized"))
+        try Data("x".utf8).write(to: visible.appendingPathComponent("notes.txt"))
+        try Data("finder bookkeeping".utf8).write(to: visible.appendingPathComponent(".DS_Store"))
+
+        #expect(!TrashScanner.hasVisibleContents(empty))
+        #expect(TrashScanner.hasVisibleContents(visible))
+
+        let measuredEmpty = TrashScanner.measure(empty)
+        #expect(measuredEmpty.files == 0)
+        #expect(measuredEmpty.size == 0)
+
+        let measuredVisible = TrashScanner.measure(visible)
+        #expect(measuredVisible.files == 1)
+        #expect(measuredVisible.size == 1)
+    }
+
     // MARK: Application bundles
 
     @Test("An .app bundle is an application, not a folder")

@@ -245,6 +245,9 @@ swift build && swift test
   what you want, restore to a chosen folder instead.
 - Deletion date is `addedToDirectoryDate` — macOS stores no explicit deletion timestamp,
   so this is the closest public value.
+- `.DS_Store` and `.localized` are treated as Finder bookkeeping: the list hides them,
+  folder sizes and file counts exclude them, and a folder containing only those files is
+  treated as empty (no expansion triangle).
 - 7Z is listed (`SevenZipContainer`). RAR is classified as an archive but `ArchiveCore`
   reports it as unsupported rather than pretending to list it — SWCompression ships no
   RAR reader.
