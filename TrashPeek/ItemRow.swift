@@ -486,6 +486,12 @@ struct ItemRow: View {
             // inside that cell — so the other columns stay lined up with their
             // headings no matter how deep the row sits.
             HStack(spacing: 4) {
+                // The disclosure slot is reserved on *every* row, not only on the
+                // folders that have a triangle. Without the placeholder a child file
+                // starts 14pt in but its parent's name starts after a 16pt chevron,
+                // so the two names land at almost the same x and the level is
+                // invisible. Keeping the slot empty for leaves makes each level a
+                // real, visible step to the right.
                 if isExpandable {
                     Button {
                         onToggle?()
@@ -498,6 +504,9 @@ struct ItemRow: View {
                     }
                     .buttonStyle(.plain)
                     .help(isExpanded ? "Hide what is inside" : "Show what is inside")
+                } else {
+                    Color.clear
+                        .frame(width: 12, height: 12)
                 }
                 if isLoading {
                     ProgressView()
@@ -509,7 +518,7 @@ struct ItemRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .padding(.leading, CGFloat(depth) * 14)
+            .padding(.leading, CGFloat(depth) * 18)
             .frame(width: width, alignment: .leading)
         case .fileExtension:
             Text(extensionText)

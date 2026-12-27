@@ -5,8 +5,9 @@ A macOS trash manager that shows file contents macOS itself refuses to show.
 Browse, preview, restore and permanently delete anything in the Trash — without going
 through Finder's Quick Look at all.
 
-**Download:** [`TrashPeek-v1.1.0.zip`](https://github.com/TsuiChunghei/archive-peek/releases/tag/v1.1.0) —
-unzip it and move `TrashPeek.app` into `/Applications`.
+**Download:** the latest `.dmg` (or `.zip`) from the
+[releases page](https://github.com/TsuiChunghei/archive-peek/releases/latest) — open the
+disk image and drag `TrashPeek` into `Applications`.
 
 ## Requirements
 
