@@ -2,6 +2,36 @@ import Foundation
 import Combine
 import TrashCore
 
+/// A small async semaphore for recursive folder measurement.
+private actor FolderMeasurementGate {
+    private var permits: Int
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(permits: Int) {
+        self.permits = permits
+    }
+
+    func acquire() async {
+        if permits > 0 {
+            permits -= 1
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if let first = waiters.first {
+            waiters.removeFirst()
+            // The permit is transferred directly to the waiter.
+            first.resume()
+        } else {
+            permits += 1
+        }
+    }
+}
+
 /// Main-actor state for the trash browser: what was found, what is selected, and the
 /// (always user-confirmed) destructive actions.
 ///
@@ -29,7 +59,9 @@ final class TrashStore: ObservableObject {
     }
 
     @Published private(set) var locations: [TrashLocation] = []
-    @Published private(set) var items: [TrashItem] = []
+    @Published private(set) var items: [TrashItem] = [] {
+        didSet { invalidateVisibleCache() }
+    }
     @Published private(set) var isScanning = false
     @Published private(set) var deniedLocationIDs: Set<String> = []
     @Published private(set) var message: String?
@@ -39,11 +71,15 @@ final class TrashStore: ObservableObject {
         set { sidebarFilter.locationID = newValue }
     }
     @Published var selection: Set<TrashItem.ID> = []
-    @Published var searchText = ""
+    @Published var searchText = "" {
+        didSet { invalidateVisibleCache() }
+    }
     /// Which column the list is ordered by, and in which direction. Driven by the
     /// clickable column headers above the list (see `SortHeaderView`); the rules live in
     /// `ItemSort` so they are unit-tested.
-    @Published var sort = ItemSort()
+    @Published var sort = ItemSort() {
+        didSet { invalidateVisibleCache() }
+    }
     @Published var viewMode: ViewMode = .list
 
     /// Which trash folder and which file kind are being shown.
@@ -52,7 +88,9 @@ final class TrashStore: ObservableObject {
     /// than in the view, because they are not a plain selection: choosing a location has to
     /// drop any kind filter, and the two are views of the trash rather than filters stacked
     /// on top of each other.
-    @Published var sidebarFilter = SidebarFilter()
+    @Published var sidebarFilter = SidebarFilter() {
+        didSet { invalidateVisibleCache() }
+    }
 
     var kindFilter: TrashItemKind? {
         get { sidebarFilter.kind }
@@ -61,7 +99,9 @@ final class TrashStore: ObservableObject {
 
     /// Optional extension-based filter (e.g. png, or jpg + jpeg). Like a kind filter,
     /// it looks across the trash and shows a flat list.
-    @Published var extensionFilter: Set<String>?
+    @Published var extensionFilter: Set<String>? {
+        didSet { invalidateVisibleCache() }
+    }
 
     var hasTypeFilter: Bool {
         kindFilter != nil || extensionFilter != nil
@@ -70,9 +110,13 @@ final class TrashStore: ObservableObject {
     // MARK: - The structure inside the trash
 
     /// The folders that are open, by their path.
-    @Published private(set) var expandedFolders: Set<String> = []
+    @Published private(set) var expandedFolders: Set<String> = [] {
+        didSet { invalidateRowsCache() }
+    }
     /// What is inside the folders that have been read, by the folder's path.
-    @Published private(set) var folderChildren: [String: [TrashItem]] = [:]
+    @Published private(set) var folderChildren: [String: [TrashItem]] = [:] {
+        didSet { invalidateRowsCache() }
+    }
     /// The folders whose contents are being read right now.
     @Published private(set) var loadingFolders: Set<String> = []
     /// Folders that contain nothing the list would show. Probed for the top level
@@ -94,12 +138,33 @@ final class TrashStore: ObservableObject {
     /// A kind filter narrows what is listed inside that structure, not the structure
     /// itself: the folders stay, because they are how the items are arranged.
     var listRows: [TrashTreeRow] {
-        TrashTree.rows(
+        if let cachedListRows { return cachedListRows }
+        let rows = TrashTree.rows(
             roots: treeRoots,
             children: folderChildren,
             expanded: expandedFolders,
             kind: kindFilter
         )
+        cachedListRows = rows
+        cachedOnScreenItems = rows.map(\.item)
+        return rows
+    }
+
+    /// Filtering, sorting and rebuilding the tree is pure work over the items and
+    /// the current filter. Selection changes and detail updates do not affect it,
+    /// so the result is kept until one of its real inputs changes.
+    private var cachedVisibleItems: [TrashItem]?
+    private var cachedListRows: [TrashTreeRow]?
+    private var cachedOnScreenItems: [TrashItem]?
+
+    private func invalidateVisibleCache() {
+        cachedVisibleItems = nil
+        invalidateRowsCache()
+    }
+
+    private func invalidateRowsCache() {
+        cachedListRows = nil
+        cachedOnScreenItems = nil
     }
 
     /// The top of the tree.
@@ -125,7 +190,8 @@ final class TrashStore: ObservableObject {
 
     /// The items on screen, in the order they are on screen.
     var onScreenItems: [TrashItem] {
-        listRows.map(\.item)
+        _ = listRows
+        return cachedOnScreenItems ?? []
     }
 
     /// Opens a folder, or closes it again.
@@ -154,7 +220,14 @@ final class TrashStore: ObservableObject {
         let deletedAt = item.deletedAt
         let result = await Task.detached { () -> Result<[TrashItem], TrashError> in
             do {
-                return .success(try TrashScanner.contents(of: url, locationID: locationID, deletedAt: deletedAt))
+                let children = try TrashScanner.contents(of: url, locationID: locationID, deletedAt: deletedAt)
+                // Localized name comparison over tens of thousands of entries is not
+                // main-actor work. Sort before handing the result back.
+                let ordered = children.sorted {
+                    if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
+                    return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                }
+                return .success(ordered)
             } catch let error as TrashError {
                 return .failure(error)
             } catch {
@@ -168,14 +241,12 @@ final class TrashStore: ObservableObject {
         } else {
             emptyFolders.remove(path)
         }
-        // Folders first, then by name — the order a file browser shows them in.
-        folderChildren[path] = children.sorted {
-            if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
+        // Already sorted off the main actor by the loading task.
+        folderChildren[path] = children
         // The sub-folders just appeared; find out which of them are themselves empty
-        // so none of them wears a triangle that leads nowhere.
-        await probeEmptyFolders(children)
+        // so none of them wears a triangle that leads nowhere. This runs after the
+        // contents are on screen, not as part of opening the parent.
+        Task { await probeEmptyFolders(children) }
     }
 
     /// Checks folders for emptiness without reading them fully.
@@ -184,17 +255,20 @@ final class TrashStore: ObservableObject {
     /// enumerated. Folders whose contents are already loaded are decided from those
     /// contents instead.
     private func probeEmptyFolders(_ candidates: [TrashItem]) async {
-        for folder in candidates where folder.kind == .folder {
-            let path = folder.url.path
-            guard folderChildren[path] == nil else { continue }
-            let url = folder.url
-            let hasContents = await Task.detached {
-                TrashScanner.hasVisibleContents(url)
-            }.value
-            if !hasContents && folderChildren[path] == nil {
-                emptyFolders.insert(path)
-            }
+        let pending: [(path: String, url: URL)] = candidates.compactMap { folder in
+            guard folder.kind == .folder, folderChildren[folder.url.path] == nil else { return nil }
+            return (folder.url.path, folder.url)
         }
+        guard !pending.isEmpty else { return }
+
+        // One detached walk for the whole batch and one UI update at the end, rather
+        // than a task and an objectWillChange for every individual folder.
+        let confirmed = await Task.detached {
+            Set(pending.filter { !TrashScanner.hasVisibleContents($0.url) }.map(\.path))
+        }.value
+        let stillUnloaded = confirmed.filter { folderChildren[$0] == nil }
+        guard !stillUnloaded.isEmpty else { return }
+        emptyFolders.formUnion(stillUnloaded)
     }
 
     /// Bumped every time the selection is moved on the user's behalf (after a delete or a
@@ -203,6 +277,10 @@ final class TrashStore: ObservableObject {
     @Published private(set) var scrollRequest = 0
 
     private var measuring = Set<TrashItem.ID>()
+    /// Recursive folder sizes are disk-heavy. Without a bound, opening a folder full
+    /// of folders starts one full recursive enumeration per visible row and they
+    /// all contend with the expansion the user is waiting for.
+    private let measurementGate = FolderMeasurementGate(permits: 2)
 
     // MARK: - Derived
 
@@ -211,6 +289,8 @@ final class TrashStore: ObservableObject {
     }
 
     var visibleItems: [TrashItem] {
+        if let cachedVisibleItems { return cachedVisibleItems }
+
         // A kind filter is a question about the whole trash; without one, the list is
         // the folder that was chosen. The rule lives in `SidebarFilter` so that it is
         // pinned by unit tests rather than by what the view happens to do.
@@ -233,18 +313,27 @@ final class TrashStore: ObservableObject {
             }
         }
 
-        return sort.sorted(result)
+        result = sort.sorted(result)
+        cachedVisibleItems = result
+        return result
     }
 
     var selectedItems: [TrashItem] {
         let ids = selection
-        var found = items.filter { ids.contains($0.id) }
-        // The contents of an opened folder are not in `items`, but they are on screen
-        // and can be picked, previewed and deleted like anything else.
+        // The common case is a visible selection: read it from the rows already on
+        // screen instead of scanning every top-level item and every child array.
+        let visible = onScreenItems.filter { ids.contains($0.id) }
+        let foundIDs = Set(visible.map(\.id))
+        let missing = ids.subtracting(foundIDs)
+        guard !missing.isEmpty else { return visible }
+
+        // A folder can be closed while one of its children is still selected. Keep
+        // describing that item until the selection itself changes.
+        var hidden = items.filter { missing.contains($0.id) }
         for children in folderChildren.values {
-            found.append(contentsOf: children.filter { ids.contains($0.id) })
+            hidden.append(contentsOf: children.filter { missing.contains($0.id) })
         }
-        return found
+        return visible + hidden
     }
 
     /// Drops selected ids that the current location / kind / search filter hides.
@@ -403,6 +492,7 @@ final class TrashStore: ObservableObject {
 
         emptyFolders = []
         Task { await probeEmptyFolders(items) }
+
     }
 
     // MARK: - Measurement
@@ -412,6 +502,11 @@ final class TrashStore: ObservableObject {
         guard item.isDirectory, item.size == nil, !measuring.contains(item.id) else { return }
         measuring.insert(item.id)
         defer { measuring.remove(item.id) }
+
+        await measurementGate.acquire()
+        defer { Task { await measurementGate.release() } }
+        // The row may have left the screen while waiting for a permit.
+        if Task.isCancelled { return }
 
         let url = item.url
         let result = await Task.detached { TrashScanner.measure(url) }.value

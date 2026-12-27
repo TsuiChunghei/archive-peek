@@ -469,9 +469,14 @@ struct ItemRow: View {
             // edge made every level look flush with the root — so nested rows omit
             // the icon. The frame stays (only the drawing is hidden) so the name and
             // every following column keep the same x coordinates as the header.
-            ThumbnailView(item: item, size: density.iconSize)
-                .opacity(depth == 0 ? 1 : 0)
-                .accessibilityHidden(depth > 0)
+            if depth == 0 {
+                ThumbnailView(item: item, size: density.iconSize)
+            } else {
+                // Not merely transparent: an invisible thumbnail would still run its
+                // loading task and decode images nobody can see.
+                Color.clear.frame(width: density.iconSize, height: density.iconSize)
+                    .accessibilityHidden(true)
+            }
 
             ForEach(visible) { column in
                 cell(column, width: effectiveWidths[column] ?? 120)

@@ -180,10 +180,16 @@ public enum TrashItemClassifier {
             if type.conforms(to: .text) { return (.text, identifier) }
         }
 
-        // Magic bytes decide first, so a mislabelled file is still previewed correctly;
-        // the extension list only covers formats the sniffer cannot see in 512 bytes.
+        // A known archive suffix already answers the kind question. Do not open the
+        // file again just to sniff it: the previewer detects the exact format from
+        // its bytes later, when the file is actually opened. This matters while a
+        // folder full of archives is being scanned.
+        if archiveExtensions.contains(url.pathExtension.lowercased()) {
+            return (.archive, identifier)
+        }
+
+        // Magic bytes catch an archive with an unrelated or missing extension.
         if sniffArchiveFormat(url) != nil { return (.archive, identifier) }
-        if archiveExtensions.contains(url.pathExtension.lowercased()) { return (.archive, identifier) }
 
         return (.other, identifier)
     }
