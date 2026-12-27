@@ -50,7 +50,7 @@ struct DetailView: View {
                 }
             }
 
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 fact("Kind", item.kind.displayName)
                 fact("Size", item.size.map {
                     ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
@@ -76,14 +76,15 @@ struct DetailView: View {
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
-        GridRow {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .gridColumnAlignment(.trailing)
+                .frame(width: 108, alignment: .trailing)
             Text(value)
                 .textSelection(.enabled)
                 .lineLimit(2)
                 .truncationMode(.middle)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -177,7 +178,7 @@ struct ApplicationPreview: View {
     }
 
     private func facts(_ info: ApplicationBundle.Info) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             if let name = info.name { fact("Name", name) }
             if let identifier = info.identifier { fact("Identifier", identifier) }
             if let version = info.version { fact("Version", version) }
@@ -189,14 +190,15 @@ struct ApplicationPreview: View {
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
-        GridRow {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .gridColumnAlignment(.trailing)
+                .frame(width: 108, alignment: .trailing)
             Text(value)
                 .textSelection(.enabled)
                 .lineLimit(2)
                 .truncationMode(.middle)
+            Spacer(minLength: 0)
         }
     }
 
@@ -238,10 +240,10 @@ struct ImagePreview: View {
                     ZoomableImageView(image: image)
                         .help("Scroll or pinch to zoom · double-click to switch between fit and actual size")
                 } else if let failure {
-                    ContentUnavailableView(
+                    EmptyStateView(
                         failure.title,
                         systemImage: "photo.badge.exclamationmark",
-                        description: Text(failure.detail)
+                        description: failure.detail
                     )
                 } else {
                     ProgressView()
@@ -496,7 +498,7 @@ struct TextPreview: View {
                         .padding(12)
                 }
             } else if let note {
-                ContentUnavailableView("Can't show this file", systemImage: "doc.questionmark", description: Text(note))
+                EmptyStateView("Can't show this file", systemImage: "doc.questionmark", description: note)
             } else {
                 ProgressView()
             }

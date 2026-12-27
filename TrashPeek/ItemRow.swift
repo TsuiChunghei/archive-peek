@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import Observation
+import Combine
 import TrashCore
 
 /// Column geometry shared by the list header and every row, so the two line up exactly.
@@ -121,11 +121,12 @@ enum RowDensity: String, CaseIterable, Identifiable {
 /// Finder remembers its own column widths. The rules live in `ColumnLayout` (in
 /// `TrashCore`, unit-tested); this type only adds the storage and the points the
 /// SwiftUI views work in.
-@Observable
-final class ColumnLayoutStore {
+/// An ObservableObject rather than an @Observable class: the Observation framework
+/// is macOS 14+, and this app runs on macOS 12.
+final class ColumnLayoutStore: ObservableObject {
 
     /// The user's preferences.
-    private(set) var layout: ColumnLayout
+    @Published private(set) var layout: ColumnLayout
 
     private let defaults: UserDefaults
     private let storageKey = "trashpeek.columnLayout"

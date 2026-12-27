@@ -1,13 +1,20 @@
-# archive-peek
+# TrashPeek
 
-Two macOS tools that show file contents macOS itself refuses to show.
+A macOS trash manager that shows file contents macOS itself refuses to show.
 
-| App | What it does |
-|---|---|
-| **TrashPeek** | A standalone trash manager: browse, preview, restore and permanently delete anything in the Trash — without going through Finder's Quick Look at all. |
-| **ArchivePeek** | A Quick Look extension: press **space** on a ZIP/TAR/GZ/BZ2/XZ in Finder and see inside it. |
+Browse, preview, restore and permanently delete anything in the Trash — without going
+through Finder's Quick Look at all.
 
-Both share one parsing core (`Shared/ArchiveCore`) and one Xcode project.
+**Download:** [`TrashPeek-v1.0.0.zip`](https://github.com/TsuiChunghei/archive-peek/releases/tag/v1.0.0) —
+unzip it and move `TrashPeek.app` into `/Applications`.
+
+## Requirements
+
+- **macOS 12 or later** (Monterey).
+- **Full Disk Access** — the one hard requirement, see below.
+- The app is signed with a self-signed local certificate, not with an Apple Developer ID,
+  so Gatekeeper calls it unidentified: right-click the app → **Open** → **Open**, or run
+  `xattr -dr com.apple.quarantine /Applications/TrashPeek.app`.
 
 ## Why TrashPeek exists
 
@@ -43,7 +50,7 @@ have a domain you'd rather use.
 
 ---
 
-## TrashPeek
+## How it works
 
 ### The one hard requirement: Full Disk Access
 
@@ -200,6 +207,9 @@ decoded from a 55 KB multi-node store, including a genuine put-back entry.
 ### Build and install
 
 ```bash
+# regenerate the Xcode project from project.yml (needs XcodeGen)
+Scripts/generate-project.sh
+
 # open ArchivePeek.xcodeproj, pick the TrashPeek scheme, ⌘R
 xcodebuild -project ArchivePeek.xcodeproj -scheme TrashPeek \
   -configuration Release -derivedDataPath ./.build-trash-release build
@@ -238,129 +248,22 @@ swift build && swift test
 
 ---
 
-## ArchivePeek
+## Also in this repository
 
-### Status
+`ArchivePeek/` and `ArchivePeekExtension/` hold a second app: a **Quick Look extension**
+that shows what is inside a ZIP/TAR/GZ/BZ2/XZ/7z/RAR when you press **space** on it in
+Finder. It is source only — it is not part of the release and the app above does not
+install it — but it shares the archive core (`Shared/ArchiveCore`) with TrashPeek, which
+is what previews an archive that is sitting in the trash.
 
-**Working.** Both targets build under Xcode 27 / Swift 6. `ArchiveCore` is verified
-against real archives. A Release build is installed in `/Applications` and the Quick
-Look extension is registered.
+Two things to know if you build it yourself:
 
-The host app is a **debug harness**, not the product: dropping a file into its window
-shows exactly what the preview will render. The real feature is pressing **space** in
-Finder. If the app window works but space does not, that is a registration problem,
-not a parsing problem.
-
-### What the preview shows
-
-The panel lists what the archive holds, and **picking a file shows what is inside it**:
-
-| Picked file | Shown as |
-|---|---|
-| Text | the first 512 KB, monospaced, with the rest marked as truncated |
-| Image | the picture, decoded through ImageIO and downsampled |
-| PDF | the document, through PDFKit |
-| Another archive | **its own listing**, and the files in it can be opened in turn |
-
-So a ZIP inside a ZIP is browsable: pick the inner archive, then pick a file in it.
-The nesting is recognised by the bytes rather than by the file name, so it works even
-when the extension lies. The tree stays on top and the preview sits underneath it.
-`TrashPeek` shows the same thing for an archive that is sitting in the trash.
-
-### Build
-
-Open `ArchivePeek.xcodeproj` in Xcode and press **⌘R**.
-
-Signing is ad-hoc ("Sign to Run Locally"), no Apple Developer account needed.
-For a distributable build prefer **Release**: Debug builds use a stub executable plus
-`*.debug.dylib`, which `quicklookd` may fail to load.
-
-```bash
-xcodebuild -project ArchivePeek.xcodeproj -scheme ArchivePeek \
-  -configuration Release -derivedDataPath ./.build-final build
-```
-
-### ⚠️ Entitlements live in `project.yml`, not in the `.entitlements` files
-
-XcodeGen **overwrites** `*.entitlements` on every `generate` from the `properties` under
-`entitlements:`. Editing those plist files by hand looks correct but gets silently reset
-to `{}` on the next generate — and a Quick Look extension without
-`com.apple.security.app-sandbox` is **silently rejected by `quicklookd`**. Always add or
-change entitlements in `project.yml`, then regenerate and rebuild.
-
-Both targets need:
-
-```yaml
-entitlements:
-  path: ArchivePeekExtension/ArchivePeekExtension.entitlements
-  properties:
-    com.apple.security.app-sandbox: true
-    com.apple.security.files.user-selected.read-only: true
-```
-
-Verify after building — the plist on disk is not enough, check the signature:
-
-```bash
-codesign -d --entitlements - \
-  /Applications/ArchivePeek.app/Contents/PlugIns/ArchivePeekExtension.appex
-```
-
-`ENABLE_HARDENED_RUNTIME` is **NO** for ad-hoc signing: it is meaningless without a
-real signing identity and can stop `quicklookd` from loading the appex.
-
-### Install and verify the extension
-
-A Quick Look extension only becomes visible to Finder once the app has been registered.
-Building is not enough — an app running from Xcode's DerivedData does not count.
-
-```bash
-cp -R <path-to-built>/ArchivePeek.app /Applications/   # Release build
-open /Applications/ArchivePeek.app                      # registers the extension
-pluginkit -a /Applications/ArchivePeek.app/Contents/PlugIns/ArchivePeekExtension.appex
-qlmanage -r && qlmanage -r cache
-```
-
-Then select any `.zip` in Finder and press **space**.
-
-### ⚠️ Competing extensions steal the ZIP UTI
-
-macOS picks **one** extension per content type and does not document which. On this
-machine these all declare `public.zip-archive`:
-
-- `/Applications/ArcZip.app/Contents/PlugIns/ArcZipQuickLook.appex`
-- `/Applications/Folder Preview Pro.app/.../Archive Preview Pro Extension.appex`
-- `/Applications/ArchivePeek.app/Contents/PlugIns/ArchivePeekExtension.appex`
-
-If space shows another app's preview (or "Open with ArcZip"), turn the others **off**:
-**System Settings → General → Login Items & Extensions → Quick Look**, then `qlmanage -r`
-and relaunch Finder. To see every extension claiming a UTI:
-
-```bash
-for p in /Applications/*.app/Contents/PlugIns/*.appex; do
-  /usr/libexec/PlistBuddy -c \
-    "Print :NSExtension:NSExtensionAttributes:QLSupportedContentTypes" \
-    "$p/Contents/Info.plist" 2>/dev/null | grep -q "zip-archive" && echo "$p"
-done
-```
-
-### Troubleshooting
-
-Every failure here looks identical — "No valid extension found" or a generic icon.
-
-| Symptom | Usual cause |
-|---|---|
-| `pluginkit -m` returns nothing | App never launched from `/Applications` |
-| `pluginkit -m` prints `unauthorized discovery flag (PKDiscoverAll)` | Query needs a GUI session / entitlement; **not** proof the extension is unregistered. Check System Settings instead |
-| `qlmanage -p` says `sandbox initialization failed` | Same — non-GUI shell cannot host a QL sandbox |
-| Host app shows "Could not run pluginkit" | Old build. Current code reads stderr and reports `queryBlocked` instead of lying |
-| Another app's preview appears | Competing extension for the same UTI, see above |
-| Preview panel is blank | `NSExtensionPrincipalClass` does not match the module name, or appex lacks App Sandbox |
-| Works for `.zip`, not `.7z` / `.rar` | Those UTIs are declared in the **host app's** Info.plist; re-register after changing them |
-| Extension crashes on big archives | Memory ceiling — lower `InspectOptions.maxEntries` |
-
-To force re-registration after any change: `pluginkit -r <old.appex>`, replace the app in
-`/Applications`, `pluginkit -a <new.appex>`, `qlmanage -r`, then launch the app once.
-Relaunch Finder if it still shows a cached preview.
+- **The entitlements live in `project.yml`, not in the `.entitlements` files.** XcodeGen
+  overwrites those plist files on every `generate` from the `properties` under
+  `entitlements:`, so a hand-edited plist is silently reset — and a Quick Look extension
+  without `com.apple.security.app-sandbox` is rejected by `quicklookd`.
+- **`ENABLE_HARDENED_RUNTIME` is NO** for ad-hoc signing: it is meaningless without a real
+  signing identity and can stop `quicklookd` from loading the extension.
 
 ## The archive core (`Shared/ArchiveCore`)
 
@@ -403,8 +306,13 @@ truncated archives, encrypted archives, non-archives and missing files.
 
 ## Environment notes
 
-- Requires **macOS 14+** (SWCompression 4.9 sets this floor; Quick Look app extensions
-  need 13+ anyway). Built against Xcode 27.
+- Requires **macOS 12+**. The floor used to be 14 because SWCompression 4.9 raised its
+  own floor to macOS 14; the dependency is now pinned to `4.0.0..<4.9.0` (it resolves
+  to 4.8.7, whose own floor is macOS 10.13), and the app was written without 13/14-only
+  APIs — `ObservableObject` instead of `@Observable`, a hand-drawn empty state instead
+  of `ContentUnavailableView`, `VStack` instead of `Grid`. Built against Xcode 27.
+- On macOS 12 the list rows keep the system's own separator (`listRowSeparator` is
+  macOS 13+), and the Quick Look extension target stays at macOS 13.
 - SWCompression is pure Swift with no C dependencies — chosen over `libarchive`, whose
   headers are not guaranteed present in current macOS SDKs.
 - `swift test` runs both suites under Xcode; it needs Xcode's XCTest / swift-testing macro

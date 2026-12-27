@@ -64,7 +64,7 @@ struct ColumnBrowserView: View {
         // Switching trash location (or filtering the list) invalidates every deeper column.
         // Compared by a cheap fingerprint rather than `items.map(\.id)`, which allocated an
         // array of every id on every single redraw.
-        .onChange(of: fingerprint) { _, _ in
+        .onChange(of: fingerprint) { _ in
             levels.removeAll()
             selectedByLevel.removeAll()
             deepPreview = nil
@@ -179,12 +179,12 @@ private struct SubColumn: View {
     var body: some View {
         Group {
             if failed {
-                ContentUnavailableView(
+                EmptyStateView(
                     "Can't read this folder",
                     systemImage: "folder.badge.questionmark"
                 )
             } else if entries.isEmpty && !isLoading {
-                ContentUnavailableView("Empty folder", systemImage: "folder")
+                EmptyStateView("Empty folder", systemImage: "folder")
             } else {
                 List {
                     ForEach(entries) { entry in

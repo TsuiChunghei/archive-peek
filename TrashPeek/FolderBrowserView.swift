@@ -29,16 +29,16 @@ struct FolderBrowserView: View {
             Divider()
 
             if failed {
-                ContentUnavailableView(
+                EmptyStateView(
                     "Can't read this folder",
                     systemImage: "folder.badge.questionmark",
-                    description: Text(trail.isEmpty
+                    description: trail.isEmpty
                         ? "macOS refused access to this folder."
-                        : "This folder can no longer be opened.")
+                        : "This folder can no longer be opened."
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if entries.isEmpty && !isLoading {
-                ContentUnavailableView("Empty folder", systemImage: "folder")
+                EmptyStateView("Empty folder", systemImage: "folder")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 list
@@ -96,8 +96,7 @@ struct FolderBrowserView: View {
         } label: {
             Label(name, systemImage: "folder")
                 .labelStyle(.titleAndIcon)
-                .font(.caption)
-                .fontWeight(depth == trail.count ? .semibold : .regular)
+                .font(.caption.weight(depth == trail.count ? .semibold : .regular))
                 .lineLimit(1)
         }
         .buttonStyle(.plain)

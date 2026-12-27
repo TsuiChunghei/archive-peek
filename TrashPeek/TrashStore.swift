@@ -1,12 +1,15 @@
 import Foundation
-import Observation
+import Combine
 import TrashCore
 
 /// Main-actor state for the trash browser: what was found, what is selected, and the
 /// (always user-confirmed) destructive actions.
+///
+/// An ObservableObject rather than an @Observable class: the Observation framework is
+/// macOS 14+, and this app runs on macOS 12. The properties the views read are marked
+/// @Published so they still redraw when they change.
 @MainActor
-@Observable
-final class TrashStore {
+final class TrashStore: ObservableObject {
 
     /// The three Finder-style ways of showing the same list.
     enum ViewMode: String, CaseIterable, Identifiable {
@@ -25,23 +28,23 @@ final class TrashStore {
         }
     }
 
-    private(set) var locations: [TrashLocation] = []
-    private(set) var items: [TrashItem] = []
-    private(set) var isScanning = false
-    private(set) var deniedLocationIDs: Set<String> = []
-    private(set) var message: String?
+    @Published private(set) var locations: [TrashLocation] = []
+    @Published private(set) var items: [TrashItem] = []
+    @Published private(set) var isScanning = false
+    @Published private(set) var deniedLocationIDs: Set<String> = []
+    @Published private(set) var message: String?
 
     var selectedLocationID: String? {
         get { sidebarFilter.locationID }
         set { sidebarFilter.locationID = newValue }
     }
-    var selection: Set<TrashItem.ID> = []
-    var searchText = ""
+    @Published var selection: Set<TrashItem.ID> = []
+    @Published var searchText = ""
     /// Which column the list is ordered by, and in which direction. Driven by the
     /// clickable column headers above the list (see `SortHeaderView`); the rules live in
     /// `ItemSort` so they are unit-tested.
-    var sort = ItemSort()
-    var viewMode: ViewMode = .list
+    @Published var sort = ItemSort()
+    @Published var viewMode: ViewMode = .list
 
     /// Which trash folder and which file kind are being shown.
     ///
@@ -49,7 +52,7 @@ final class TrashStore {
     /// than in the view, because they are not a plain selection: choosing a location has to
     /// drop any kind filter, and the two are views of the trash rather than filters stacked
     /// on top of each other.
-    var sidebarFilter = SidebarFilter()
+    @Published var sidebarFilter = SidebarFilter()
 
     var kindFilter: TrashItemKind? {
         get { sidebarFilter.kind }
@@ -58,7 +61,7 @@ final class TrashStore {
 
     /// Optional extension-based filter (e.g. png, or jpg + jpeg). Like a kind filter,
     /// it looks across the trash and shows a flat list.
-    var extensionFilter: Set<String>?
+    @Published var extensionFilter: Set<String>?
 
     var hasTypeFilter: Bool {
         kindFilter != nil || extensionFilter != nil
@@ -67,11 +70,11 @@ final class TrashStore {
     // MARK: - The structure inside the trash
 
     /// The folders that are open, by their path.
-    private(set) var expandedFolders: Set<String> = []
+    @Published private(set) var expandedFolders: Set<String> = []
     /// What is inside the folders that have been read, by the folder's path.
-    private(set) var folderChildren: [String: [TrashItem]] = [:]
+    @Published private(set) var folderChildren: [String: [TrashItem]] = [:]
     /// The folders whose contents are being read right now.
-    private(set) var loadingFolders: Set<String> = []
+    @Published private(set) var loadingFolders: Set<String> = []
 
     /// The rows the list shows.
     ///
@@ -165,7 +168,7 @@ final class TrashStore {
     /// Bumped every time the selection is moved on the user's behalf (after a delete or a
     /// restore). The list watches it to scroll the new selection into view — a plain
     /// selection change carries no such intent, so it must not be used as the trigger.
-    private(set) var scrollRequest = 0
+    @Published private(set) var scrollRequest = 0
 
     private var measuring = Set<TrashItem.ID>()
 
@@ -292,7 +295,7 @@ final class TrashStore {
 
     /// The row whose check box was clicked last, which is where a Shift-click on another
     /// box starts its run. Cleared when the boxes are used as a group (the header's box).
-    private(set) var checkAnchor: TrashItem.ID?
+    @Published private(set) var checkAnchor: TrashItem.ID?
 
     /// Clicks the check box on `item`.
     ///

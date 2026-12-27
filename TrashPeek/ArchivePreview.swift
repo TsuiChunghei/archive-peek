@@ -67,13 +67,13 @@ struct ArchiveLevelView: View {
             Divider()
 
             if let failure {
-                ContentUnavailableView(
+                EmptyStateView(
                     "Can't read this archive",
                     systemImage: "archivebox.badge.questionmark",
-                    description: Text(failure)
+                    description: failure
                 )
             } else if rows.isEmpty, snapshot != nil {
-                ContentUnavailableView("Empty archive", systemImage: "archivebox")
+                EmptyStateView("Empty archive", systemImage: "archivebox")
             } else {
                 List(selection: $selectedPath) {
                     ForEach(rows) { row in
@@ -188,10 +188,10 @@ struct ArchiveMemberPreview: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let message):
-                ContentUnavailableView(
+                EmptyStateView(
                     "Can't show this file",
                     systemImage: "doc.questionmark",
-                    description: Text(message)
+                    description: message
                 )
             case .text(let text):
                 ScrollView {
@@ -214,10 +214,10 @@ struct ArchiveMemberPreview: View {
                     title: name
                 )
             case .binary(let size):
-                ContentUnavailableView(
+                EmptyStateView(
                     "Nothing to show",
                     systemImage: "doc",
-                    description: Text("\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) of data that cannot be shown here.")
+                    description: "\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) of data that cannot be shown here."
                 )
             }
         }

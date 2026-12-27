@@ -4,7 +4,7 @@ import TrashCore
 @main
 struct TrashPeekApp: App {
 
-    @State private var store = TrashStore()
+    @StateObject private var store = TrashStore()
 
     var body: some Scene {
         WindowGroup("TrashPeek") {

@@ -12,6 +12,7 @@
 		1AB7A438C6A6A707ECFC2296 /* FolderContents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55968D32DECF8B3C54C7BE2D /* FolderContents.swift */; };
 		1B7585FA95E72683CCCBC5AD /* ItemRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9247A5879E709041C9F1E282 /* ItemRow.swift */; };
 		2844DD3E6288269426AD8169 /* PreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A79E577C7AC658815B72A08 /* PreviewViewController.swift */; };
+		305820D6C81FCEC99CD1026B /* MacOS12Compatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF2436E515BE4F55F143130 /* MacOS12Compatibility.swift */; };
 		3CCC06E19E01E5E687322429 /* ArchiveCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4ADEEC8DBCA32C8EA29FE21A /* ArchiveCore */; };
 		446FC56F1D4F3BD90B803483 /* ArchivePeekApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5D4E6AB624C01A508C91C6D /* ArchivePeekApp.swift */; };
 		48E6BD5294ECC60894842C39 /* TrashPeekApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24EAED8E1E31FC11D1B71312 /* TrashPeekApp.swift */; };
@@ -21,6 +22,7 @@
 		92201DE5D625E86AAE13737C /* AccessDeniedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79732D05BB90D12E0A0DF48B /* AccessDeniedView.swift */; };
 		95EED75FC6E7C8D5AB4E0FB3 /* SVGPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4652DAC43D924CF7761D46B5 /* SVGPreview.swift */; };
 		96CF2215157AC926430BB0F1 /* MultiPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345D4F958CA969BC84BDBE4E /* MultiPreviewView.swift */; };
+		97FE257B23EC269DC79ED3DE /* EmptyStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28F811AB34CCF00D687E5DAF /* EmptyStateView.swift */; };
 		9CF500EE6703ABC748CB04B2 /* ArchivePeekExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19D9E2C70B96DBEB37654FD1 /* ArchivePeekExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A3A7C712FCCC5A64CD4A4A2F /* ArchivePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C02F8B49290908F551BD9DA /* ArchivePreview.swift */; };
 		A3BABAD1C9A1EC0387DCB717 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45FBEFFF58DFD914285BD69A /* DetailView.swift */; };
@@ -60,6 +62,8 @@
 		19D9E2C70B96DBEB37654FD1 /* ArchivePeekExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ArchivePeekExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1DB1873E8FCA05F564DFD2E1 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		24EAED8E1E31FC11D1B71312 /* TrashPeekApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashPeekApp.swift; sourceTree = "<group>"; };
+		28F811AB34CCF00D687E5DAF /* EmptyStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateView.swift; sourceTree = "<group>"; };
+		2DF2436E515BE4F55F143130 /* MacOS12Compatibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacOS12Compatibility.swift; sourceTree = "<group>"; };
 		2EA84071A72366CDADC18697 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		345D4F958CA969BC84BDBE4E /* MultiPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiPreviewView.swift; sourceTree = "<group>"; };
 		3558CAC2BD33E8656AF03677 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -162,12 +166,14 @@
 				7C02F8B49290908F551BD9DA /* ArchivePreview.swift */,
 				D670CA342562917966BA21A7 /* ColumnBrowserView.swift */,
 				45FBEFFF58DFD914285BD69A /* DetailView.swift */,
+				28F811AB34CCF00D687E5DAF /* EmptyStateView.swift */,
 				D7B466EAA30393515221AFF6 /* FileIconStyle.swift */,
 				C29BE2CD4230C03A7D166119 /* FolderBrowserView.swift */,
 				55968D32DECF8B3C54C7BE2D /* FolderContents.swift */,
 				8BF83741FEF5D1543A1702A9 /* IconGridView.swift */,
 				845B219F4EFD09CBA1846E53 /* Info.plist */,
 				9247A5879E709041C9F1E282 /* ItemRow.swift */,
+				2DF2436E515BE4F55F143130 /* MacOS12Compatibility.swift */,
 				345D4F958CA969BC84BDBE4E /* MultiPreviewView.swift */,
 				4652DAC43D924CF7761D46B5 /* SVGPreview.swift */,
 				24EAED8E1E31FC11D1B71312 /* TrashPeekApp.swift */,
@@ -257,7 +263,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					11B10D3B2FC4F6C13B4420CF = {
 						ProvisioningStyle = Manual;
@@ -333,11 +339,13 @@
 				A3A7C712FCCC5A64CD4A4A2F /* ArchivePreview.swift in Sources */,
 				048E87EB9779A9DF01FE7266 /* ColumnBrowserView.swift in Sources */,
 				A3BABAD1C9A1EC0387DCB717 /* DetailView.swift in Sources */,
+				97FE257B23EC269DC79ED3DE /* EmptyStateView.swift in Sources */,
 				8605FBA62D645CDBEEE75234 /* FileIconStyle.swift in Sources */,
 				76173007843B2ADAF302E3FF /* FolderBrowserView.swift in Sources */,
 				1AB7A438C6A6A707ECFC2296 /* FolderContents.swift in Sources */,
 				030C8A0DD420D212C82C02DE /* IconGridView.swift in Sources */,
 				1B7585FA95E72683CCCBC5AD /* ItemRow.swift in Sources */,
+				305820D6C81FCEC99CD1026B /* MacOS12Compatibility.swift in Sources */,
 				96CF2215157AC926430BB0F1 /* MultiPreviewView.swift in Sources */,
 				95EED75FC6E7C8D5AB4E0FB3 /* SVGPreview.swift in Sources */,
 				48E6BD5294ECC60894842C39 /* TrashPeekApp.swift in Sources */,
@@ -386,6 +394,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.archivepeek.TrashPeek;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;
@@ -444,7 +453,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -457,8 +466,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -505,7 +514,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -524,8 +533,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -582,6 +591,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.archivepeek.TrashPeek;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;

@@ -3,15 +3,16 @@ import PackageDescription
 
 let package = Package(
     name: "ArchiveCore",
-    // SWCompression 4.9 requires macOS 14; Quick Look app extensions need 13+, so 14 is
-    // the floor either way.
-    platforms: [.macOS(.v14)],
+    // SWCompression 4.9 raised its own floor to macOS 14. 4.8.7 is the newest release
+    // that still builds for macOS 10.13, so the range stops just below 4.9 — the
+    // archive formats are read the same way there, and the app keeps its floor.
+    platforms: [.macOS(.v12)],
     products: [
         .library(name: "ArchiveCore", targets: ["ArchiveCore"]),
         .executable(name: "apeek", targets: ["apeek"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/tsolomko/SWCompression", from: "4.0.0")
+        .package(url: "https://github.com/tsolomko/SWCompression", "4.0.0"..<"4.9.0")
     ],
     targets: [
         .target(

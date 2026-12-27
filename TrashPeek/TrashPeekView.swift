@@ -4,7 +4,9 @@ import TrashCore
 
 struct TrashPeekView: View {
 
-    @Bindable var store: TrashStore
+    /// The store is an ObservableObject (not an @Observable class): the Observation
+    /// framework is macOS 14+, and this app runs on macOS 12.
+    @ObservedObject var store: TrashStore
 
     @State private var pendingDeletion: [TrashItem] = []
     @State private var isConfirmingDeletion = false
@@ -28,7 +30,7 @@ struct TrashPeekView: View {
 
     /// Which columns the list shows and how wide they are. The user's own settings,
     /// so they survive a relaunch.
-    @State private var columns = ColumnLayoutStore()
+    @StateObject private var columns = ColumnLayoutStore()
 
     private var viewMode: TrashStore.ViewMode {
         get { TrashStore.ViewMode(rawValue: viewModeRaw) ?? .list }
@@ -90,14 +92,15 @@ struct TrashPeekView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .searchable(text: $store.searchText, placement: .toolbar, prompt: "Search trash")
         .modifier(RemoveDefaultToolbarTitle())
-        .onChange(of: restoreTarget) { _, target in
+        .onChange(of: restoreTarget) { target in
             guard let target else { return }
             restoreTarget = nil
             performRestore(target)
         }
         // The folder and kind actions already prune; this covers search, which is typed
         // rather than tapped.
-        .onChange(of: store.searchText) { _, _ in store.pruneSelectionToVisible() }
+        .onChange(of: store.searchText) { _ in store.pruneSelectionToVisible() }
+        .modifier(LocationMenuToolbar(store: store, title: locationTitle))
         .toolbar { toolbar }
         .confirmationDialog(
             deletionTitle,
@@ -141,14 +144,12 @@ struct TrashPeekView: View {
             ProgressView("Scanning trash…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if store.visibleItems.isEmpty {
-            ContentUnavailableView(
+            EmptyStateView(
                 store.searchText.isEmpty ? "Nothing here" : "No matches",
                 systemImage: "trash",
-                description: Text(
-                    store.searchText.isEmpty
-                        ? "This trash folder is empty."
-                        : "Nothing in the trash matches “\(store.searchText)”."
-                )
+                description: store.searchText.isEmpty
+                    ? "This trash folder is empty."
+                    : "Nothing in the trash matches “\(store.searchText)”."
             )
         } else {
             switch viewMode {
@@ -279,7 +280,7 @@ struct TrashPeekView: View {
                                         : (index.isMultiple(of: 2) ? Color.primary.opacity(0.05) : Color.clear)
                                 )
                             )
-                            .listRowSeparator(.hidden)
+                            .listRowSeparatorHidden()
                             .task { await store.measureIfNeeded(row.item) }
                             .contextMenu {
                                 if isExpandable(row) {
@@ -298,7 +299,7 @@ struct TrashPeekView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .listStyle(.inset)
                     .environment(\.listColumnWidths, widths)
-                    .onChange(of: store.scrollRequest) { _, _ in
+                    .onChange(of: store.scrollRequest) { _ in
                         // The store moved the selection on the user's behalf (after a delete or a
                         // restore); follow it so the next item is both visible and previewed.
                         guard let id = store.selection.first else { return }
@@ -335,10 +336,10 @@ struct TrashPeekView: View {
                 onDelete: { requestDeletion($0) }
             )
         } else {
-            ContentUnavailableView(
+            EmptyStateView(
                 "Select an item",
                 systemImage: "eye",
-                description: Text("Pick something in the trash to preview it.")
+                description: "Pick something in the trash to preview it."
             )
         }
     }
@@ -546,46 +547,16 @@ struct TrashPeekView: View {
     //
     // There is no "empty trash" button here on purpose. Deleting only ever acts on what the
     // user selected, so no single click can wipe an entire trash folder.
-    private static var toolbarItemPlacement: ToolbarItemPlacement {
+    fileprivate static var toolbarItemPlacement: ToolbarItemPlacement {
         if #available(macOS 26.0, *) { return .navigation }
         return .automatic
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // The trash folders are a menu, but only when there is something to choose:
-        // most machines have one trash folder, and a button that can only ever say
-        // "Home Trash" is just noise. The menu shows up when a volume with its own
-        // trash is mounted.
-        if store.locations.count > 1 {
-            ToolbarItem(placement: Self.toolbarItemPlacement) {
-                Menu {
-                    ForEach(store.locations) { location in
-                        Button {
-                            store.selectLocation(location.id)
-                        } label: {
-                            HStack {
-                                Image(systemName: store.selectedLocationID == location.id
-                                    ? "checkmark"
-                                    : "trash")
-                                Text(location.displayName)
-                                if store.deniedLocationIDs.contains(location.id) {
-                                    Image(systemName: "lock.fill")
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(locationTitle, systemImage: "trash")
-                        .labelStyle(.titleAndIcon)
-                        .modifier(ToolbarMenuLabelFill())
-                }
-                .modifier(ToolbarItemControlSize())
-                .help("Choose which trash folder is shown")
-            }
-        }
-
+        // The trash-folder menu is not in here: it lives in its own modifier (see
+        // `LocationMenuToolbar`), because a conditional inside a toolbar builder needs
+        // macOS 13 and the app runs on macOS 12.
         ToolbarItem(placement: Self.toolbarItemPlacement) {
             viewModeSwitcher
                 .help("Choose how the trash is displayed")
@@ -729,6 +700,54 @@ struct TrashPeekView: View {
         panel.message = "“\(item.name)” has no recorded original location. Choose where to put it."
         guard panel.runModal() == .OK, let directory = panel.url else { return }
         Task { await store.restore(item, to: directory) }
+    }
+}
+
+/// The trash-folder menu in the toolbar.
+///
+/// It is a modifier of its own rather than an item in the toolbar builder: a
+/// conditional inside a toolbar builder needs macOS 13 (`buildIf`), and the app runs
+/// on macOS 12 — so the branch has to sit in a view builder, where it is allowed.
+///
+/// The menu only shows up when there is something to choose: most machines have one
+/// trash folder, and a button that can only ever say "Home Trash" is just noise.
+private struct LocationMenuToolbar: ViewModifier {
+    @ObservedObject var store: TrashStore
+    let title: String
+
+    func body(content: Content) -> some View {
+        if store.locations.count > 1 {
+            content.toolbar {
+                ToolbarItem(placement: TrashPeekView.toolbarItemPlacement) {
+                    Menu {
+                        ForEach(store.locations) { location in
+                            Button {
+                                store.selectLocation(location.id)
+                            } label: {
+                                HStack {
+                                    Image(systemName: store.selectedLocationID == location.id
+                                        ? "checkmark"
+                                        : "trash")
+                                    Text(location.displayName)
+                                    if store.deniedLocationIDs.contains(location.id) {
+                                        Image(systemName: "lock.fill")
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(title, systemImage: "trash")
+                            .labelStyle(.titleAndIcon)
+                            .modifier(ToolbarMenuLabelFill())
+                    }
+                    .modifier(ToolbarItemControlSize())
+                    .help("Choose which trash folder is shown")
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 

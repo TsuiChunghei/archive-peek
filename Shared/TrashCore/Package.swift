@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TrashCore",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v12)],
     products: [
         .library(name: "TrashCore", targets: ["TrashCore"]),
         .executable(name: "trashpeek", targets: ["trashpeek"]),

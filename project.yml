@@ -7,8 +7,10 @@ name: ArchivePeek
 
 options:
   bundleIdPrefix: com.archivepeek
+  # The project-wide default. TrashPeek overrides it to 12.0 below; the Quick Look
+  # extension stays at 13.
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "13.0"
   createIntermediateGroups: true
   groupSortPosition: none
 
@@ -21,8 +23,8 @@ settings:
     ENABLE_HARDENED_RUNTIME: NO
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
 
 packages:
   ArchiveCore:
@@ -35,6 +37,9 @@ targets:
   TrashPeek:
     type: application
     platform: macOS
+    # The app itself runs on macOS 12: everything it uses is either older than that or
+    # written here without a 13/14-only API.
+    deploymentTarget: "12.0"
     # Deliberately NOT sandboxed, and no entitlements file at all: listing ~/.Trash
     # requires Full Disk Access, which a sandboxed app cannot combine with direct trash
     # access. The app is a local tool; it never ships to the App Store in this shape.
@@ -56,7 +61,10 @@ targets:
         CFBundleIconFile: AppIcon.icns
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "TrashPeek"
-        LSMinimumSystemVersion: "14.0"
+        LSMinimumSystemVersion: "12.0"
+        # Taken from the build settings, so the version lives in one place.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.archivepeek.TrashPeek
@@ -98,6 +106,8 @@ targets:
         CFBundleDisplayName: ArchivePeek
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "ArchivePeek"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # 7z / RAR / XZ are NOT declared by macOS. Without these entries the extension is
         # never offered for them, no matter what QLSupportedContentTypes lists.
         # zip / tar / gzip / bzip2 are system-declared and must not be redeclared here.
@@ -155,6 +165,8 @@ targets:
         CFBundleName: ArchivePeekExtension
         CFBundleDisplayName: ArchivePeek Quick Look
         NSHumanReadableCopyright: "ArchivePeek"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.quicklook.preview
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PreviewViewController

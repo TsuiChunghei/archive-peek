@@ -76,7 +76,7 @@ struct IconGridView: View {
                 }
                 .padding(14)
             }
-            .onChange(of: scrollRequest) { _, _ in
+            .onChange(of: scrollRequest) { _ in
                 guard let id = selection.first else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .center) }
             }
