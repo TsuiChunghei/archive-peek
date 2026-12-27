@@ -464,7 +464,14 @@ struct ItemRow: View {
                 ) { onToggleChecked?() }
                 .frame(width: TrashListLayout.checkboxColumnWidth, alignment: .center)
             }
+            // The top level carries the colour-coded type icon. Inside a folder the
+            // rows are already one level in, and a second column of icons at the left
+            // edge made every level look flush with the root — so nested rows omit
+            // the icon. The frame stays (only the drawing is hidden) so the name and
+            // every following column keep the same x coordinates as the header.
             ThumbnailView(item: item, size: density.iconSize)
+                .opacity(depth == 0 ? 1 : 0)
+                .accessibilityHidden(depth > 0)
 
             ForEach(visible) { column in
                 cell(column, width: effectiveWidths[column] ?? 120)

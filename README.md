@@ -173,9 +173,11 @@ instead of an empty list.
   folder's `.DS_Store`); anything removed by `rm` or another tool shows `—`. The detail
   pane explains which case it is, and a "Reveal in Finder" button opens the recorded
   folder when it still exists.
-- Icons are colour-coded: folders blue, main media kinds fixed colours, and every other
-  suffix a stable colour derived from the suffix. Folders have no entry in the Extension
-  column — they are told apart by the icon instead.
+- Icons are colour-coded at the top level: folders blue, main media kinds fixed colours,
+  and every other suffix a stable colour derived from the suffix. Rows inside a folder
+  omit the icon — the indentation and the disclosure chevron carry the level instead,
+  so a column of icons at the left edge cannot make the tree look flat. Folders have no
+  entry in the Extension column.
 - **An application is not a folder**: a directory named `*.app` that carries a bundle is
   its own kind. It keeps the `app` suffix in the Extension column, it shows the bundle's
   own icon (read from `Contents/Resources`, not from the icon cache of the system), and
