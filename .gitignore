@@ -1,0 +1,21 @@
+# Xcode build output
+.build-*/
+.build/
+DerivedData/
+dist/
+
+# SwiftPM build output
+Shared/ArchiveCore/.build/
+Shared/TrashCore/.build/
+
+# Per-user Xcode state (schemes, breakpoints, SPM caches)
+xcuserdata/
+.swiftpm/xcode/xcuserdata/
+
+# macOS
+.DS_Store
+*.xcuserstate
+
+# Local agent/tooling state
+.workbuddy/
+.workbuddy-ai/
