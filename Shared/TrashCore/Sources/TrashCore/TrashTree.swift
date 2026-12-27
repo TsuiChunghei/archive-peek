@@ -38,66 +38,51 @@ public enum TrashTree {
     /// children that have been read — and under those, their own children if they are
     /// opened too.
     ///
+    /// The tree is the only shape the list has: the trash is a folder tree on disk, and
+    /// a file is found by where it sits in it, not by being counted.
+    ///
     /// - Parameters:
     ///   - roots: the trash's own top level, already filtered and sorted.
     ///   - children: the contents of the opened folders, keyed by the folder's path.
     ///   - expanded: the paths of the folders that are open.
+    ///   - kind: when set, only the items of that kind are listed. The folders stay
+    ///     either way: they are the structure the items sit in.
     public static func rows(
         roots: [TrashItem],
         children: [String: [TrashItem]],
         expanded: Set<String>,
-        maxDepth: Int = TrashTree.maxDepth
+        maxDepth: Int = TrashTree.maxDepth,
+        kind: TrashItemKind? = nil
     ) -> [TrashTreeRow] {
         var result: [TrashTreeRow] = []
-        for root in roots {
-            append(root, depth: 0, children: children, expanded: expanded, maxDepth: maxDepth, into: &result)
+        for root in roots where isListed(root, kind: kind) {
+            append(root, depth: 0, children: children, expanded: expanded, maxDepth: maxDepth, kind: kind, into: &result)
         }
         return result
     }
 
-    /// The rows of the *folder* tree: the trash's directories, arranged by the
-    /// structure they sit in.
+    /// Whether a row belongs in the tree.
     ///
-    /// "Folder" is not a flat question — the trash's folders are a structure, so the
-    /// answer is a tree: the folders at the top of the trash, and under every opened
-    /// folder the folders inside it, to any depth.
-    ///
-    /// Only real folders are in it. An application bundle is a directory on disk, but
-    /// it is its own kind and the folder filter is not about it; a file is not a
-    /// directory at all.
-    ///
-    /// The folders inside a folder are found by opening it, not by walking the whole
-    /// trash up front: a trashed folder can hold a lot, and the tree is read the same
-    /// way the structure view is read.
-    public static func folderRows(
-        roots: [TrashItem],
-        children: [String: [TrashItem]],
-        expanded: Set<String>,
-        maxDepth: Int = TrashTree.maxDepth
-    ) -> [TrashTreeRow] {
-        var result: [TrashTreeRow] = []
-        for root in roots where root.kind == .folder {
-            appendFolder(root, depth: 0, children: children, expanded: expanded, maxDepth: maxDepth, into: &result)
-        }
-        return result
+    /// A kind filter narrows what is listed, never the structure: the folders stay,
+    /// because they are how the items are arranged on disk. Without a filter
+    /// everything is listed.
+    public static func isListed(_ item: TrashItem, kind: TrashItemKind?) -> Bool {
+        guard let kind else { return true }
+        if item.kind == kind { return true }
+        return item.kind == .folder
     }
 
-    private static func appendFolder(
-        _ item: TrashItem,
-        depth: Int,
-        children: [String: [TrashItem]],
-        expanded: Set<String>,
-        maxDepth: Int,
-        into result: inout [TrashTreeRow]
-    ) {
-        let isExpanded = expanded.contains(item.url.path)
-        result.append(TrashTreeRow(item: item, depth: depth, isExpanded: isExpanded))
-
-        guard isExpanded, depth < maxDepth else { return }
-        guard let kids = children[item.url.path] else { return }
-        for kid in kids where kid.kind == .folder {
-            appendFolder(kid, depth: depth + 1, children: children, expanded: expanded, maxDepth: maxDepth, into: &result)
+    /// The folders first, then everything else, each group in the order it came in.
+    ///
+    /// The trash's top level is mostly loose files, and the folders are the structure
+    /// the list is read through, so they go first — the way a file browser shows them.
+    public static func foldersFirst(_ items: [TrashItem]) -> [TrashItem] {
+        var folders: [TrashItem] = []
+        var rest: [TrashItem] = []
+        for item in items {
+            if item.kind == .folder { folders.append(item) } else { rest.append(item) }
         }
+        return folders + rest
     }
 
     private static func append(
@@ -106,6 +91,7 @@ public enum TrashTree {
         children: [String: [TrashItem]],
         expanded: Set<String>,
         maxDepth: Int,
+        kind: TrashItemKind?,
         into result: inout [TrashTreeRow]
     ) {
         let isExpanded = item.isDirectory && expanded.contains(item.url.path)
@@ -113,8 +99,8 @@ public enum TrashTree {
 
         guard isExpanded, depth < maxDepth else { return }
         guard let kids = children[item.url.path] else { return }
-        for kid in kids {
-            append(kid, depth: depth + 1, children: children, expanded: expanded, maxDepth: maxDepth, into: &result)
+        for kid in kids where isListed(kid, kind: kind) {
+            append(kid, depth: depth + 1, children: children, expanded: expanded, maxDepth: maxDepth, kind: kind, into: &result)
         }
     }
 }

@@ -78,44 +78,45 @@ final class TrashStore: ObservableObject {
 
     /// The rows the list shows.
     ///
-    /// Without a kind filter the list is the trash's own folder structure: the top
-    /// level, with the folders that are open showing what is inside them. The
-    /// structure is the one that is really on disk — the folders that sit in the
-    /// trash, with their own contents — not a hierarchy rebuilt from the put-back
-    /// records.
+    /// The list is always the trash's own folder structure: the top level, with the
+    /// folders that are open showing what is inside them. The structure is the one
+    /// that is really on disk — the folders that sit in the trash, with their own
+    /// contents — not a hierarchy rebuilt from the put-back records.
     ///
-    /// A kind filter is a flat question ("every image in the trash"), so it answers
-    /// with a flat list.
+    /// There is no flat list of everything: a file is found by where it sits in the
+    /// trash, not by being counted, and a folder that holds only files is still a
+    /// folder you can open.
+    ///
+    /// A kind filter narrows what is listed inside that structure, not the structure
+    /// itself: the folders stay, because they are how the items are arranged.
     var listRows: [TrashTreeRow] {
-        // "Folder" is not a flat question: the trash's folders are a structure, so the
-        // answer is a tree of them — the folders at the top of the trash, and under
-        // every opened folder the folders inside it.
-        if kindFilter == .folder {
-            return TrashTree.folderRows(
-                roots: visibleItems,
-                children: folderChildren,
-                expanded: expandedFolders
-            )
-        }
-        guard !hasTypeFilter else {
-            return visibleItems.map { TrashTreeRow(item: $0, depth: 0, isExpanded: false) }
-        }
-        return TrashTree.rows(
-            roots: visibleItems,
+        TrashTree.rows(
+            roots: treeRoots,
             children: folderChildren,
-            expanded: expandedFolders
+            expanded: expandedFolders,
+            kind: kindFilter
         )
     }
 
-    /// Whether the list is a structure — the trash's directory tree — rather than a
-    /// flat list of one kind of item.
+    /// The top of the tree.
     ///
-    /// "All" shows the whole trash with its folders open in place, and "Folder"
-    /// shows the tree of folders on its own. Every other kind is a flat question
-    /// ("every image in the trash"), so it answers with a flat list.
-    var showsStructure: Bool {
-        if kindFilter == .folder { return true }
-        return !hasTypeFilter
+    /// The items the current filter lets through, plus the folders — a kind filter
+    /// narrows what is listed, but the folders are how the items sit in the trash and
+    /// are always there. The folders come first, the way a file browser shows them.
+    private var treeRoots: [TrashItem] {
+        TrashTree.foldersFirst(visibleTreeItems)
+    }
+
+    /// The items the tree can show at its top level.
+    ///
+    /// `visibleItems` answers what the flat views show; the tree needs the folders
+    /// as well, because they are the structure the other items hang from.
+    private var visibleTreeItems: [TrashItem] {
+        let listed = visibleItems
+        guard hasTypeFilter else { return listed }
+        let already = Set(listed.map(\.id))
+        let folders = items.filter { $0.kind == .folder && !already.contains($0.id) }
+        return listed + folders
     }
 
     /// The items on screen, in the order they are on screen.

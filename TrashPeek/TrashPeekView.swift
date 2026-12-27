@@ -189,19 +189,17 @@ struct TrashPeekView: View {
 
     /// Whether the row's disclosure triangle may be clicked.
     ///
-    /// Only the structure views have levels: under a kind filter the list is flat, so
-    /// the triangle would be a control that does nothing — except for "Folder", which
-    /// is a tree of folders.
+    /// A folder can be opened whenever there is something inside it: a folder that
+    /// holds only files is still a folder with files in it, and those files are the
+    /// whole point of opening it.
     ///
-    /// In that tree a folder that has been read and holds no folders of its own is a
-    /// leaf: there is nothing under it to show, so it gets no triangle, the same rule
-    /// Finder uses for an empty folder. What is inside it is still one click away, in
-    /// the detail pane.
+    /// A folder that has been read and holds nothing worth listing — nothing at all,
+    /// or nothing of the kind that is being shown — is a leaf and gets no triangle,
+    /// the same rule Finder uses for an empty folder.
     private func isExpandable(_ row: TrashTreeRow) -> Bool {
-        guard store.showsStructure, row.item.isDirectory else { return false }
-        guard store.kindFilter == .folder else { return true }
+        guard row.item.isDirectory else { return false }
         guard let children = store.folderChildren[row.item.url.path] else { return true }
-        return children.contains { $0.kind == .folder }
+        return children.contains { TrashTree.isListed($0, kind: store.kindFilter) }
     }
 
     /// Finder's list view: sortable column headers pinned above the rows. The header
@@ -392,8 +390,8 @@ struct TrashPeekView: View {
 
     private var typeChoices: [TypeGroup] {
         var groups: [TypeGroup] = [TypeGroup(
-            id: "all",
-            name: "All",
+            id: "directory",
+            name: "Directory",
             symbol: "square.stack.3d.down.right",
             kind: nil,
             isAll: true,
@@ -496,9 +494,9 @@ struct TrashPeekView: View {
                     viewMode = .list
                 } else if let kind = group.kind {
                     store.selectKind(kind)
-                    // The folder tree only exists in the list view, and the column
-                    // browser cannot show levels either — so both go back to the list.
-                    if kind == .folder || viewMode == .columns { viewMode = .list }
+                    // Every kind is browsed as a directory tree, and that tree is the
+                    // list view — the icons and column views show a flat set instead.
+                    viewMode = .list
                 }
             } label: {
                 HStack(spacing: 5) {
@@ -534,10 +532,8 @@ struct TrashPeekView: View {
                 .fill(kindIsActive ? Color.accentColor.opacity(0.18) : Color.clear)
         )
         .help(group.isAll
-            ? "Show the whole trash, by folder"
-            : (group.kind == .folder
-                ? "Show the trash's folders as a tree"
-                : "Click to show all \(group.name.lowercased()) files\(group.formats.isEmpty ? "" : ", or use the arrow for a specific format")"))
+            ? "Browse the trash as a directory tree"
+            : "Show every \(group.name.lowercased()) in the trash, in the folders they sit in\(group.formats.isEmpty ? "" : ", or use the arrow for a specific format")")
     }
 
     // MARK: - Toolbar

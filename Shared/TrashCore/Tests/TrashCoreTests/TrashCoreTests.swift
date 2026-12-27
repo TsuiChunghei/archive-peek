@@ -1108,7 +1108,7 @@ struct TrashTreeTests {
         let app = makeItem("Demo.app", kind: .application)
         let file = makeItem("file.txt")
 
-        let rows = TrashTree.folderRows(roots: [folder, app, file], children: [:], expanded: [])
+        let rows = TrashTree.rows(roots: [folder, app, file], children: [:], expanded: [], kind: .folder)
 
         #expect(rows.map { $0.item.name } == ["folder"])
     }
@@ -1119,10 +1119,11 @@ struct TrashTreeTests {
         let inner = makeItem("inner", directory: true)
         let file = makeItem("photo.jpg")
 
-        let rows = TrashTree.folderRows(
+        let rows = TrashTree.rows(
             roots: [outer],
             children: [outer.url.path: [inner, file]],
-            expanded: [outer.url.path]
+            expanded: [outer.url.path],
+            kind: .folder
         )
 
         #expect(rows.map { $0.item.name } == ["outer", "inner"])
@@ -1135,13 +1136,14 @@ struct TrashTreeTests {
         let inner = makeItem("inner", directory: true)
         let leaf = makeItem("leaf", directory: true)
 
-        let rows = TrashTree.folderRows(
+        let rows = TrashTree.rows(
             roots: [outer],
             children: [
                 outer.url.path: [inner],
                 inner.url.path: [leaf],
             ],
-            expanded: [outer.url.path, inner.url.path]
+            expanded: [outer.url.path, inner.url.path],
+            kind: .folder
         )
 
         #expect(rows.map { $0.item.name } == ["outer", "inner", "leaf"])
@@ -1153,10 +1155,11 @@ struct TrashTreeTests {
         let folder = makeItem("folder", directory: true)
         let app = makeItem("Demo.app", kind: .application)
 
-        let rows = TrashTree.folderRows(
+        let rows = TrashTree.rows(
             roots: [folder],
             children: [folder.url.path: [app]],
-            expanded: [folder.url.path]
+            expanded: [folder.url.path],
+            kind: .folder
         )
 
         #expect(rows.map { $0.item.name } == ["folder"])
@@ -1167,15 +1170,70 @@ struct TrashTreeTests {
         let folder = makeItem("loop", directory: true)
         let child = makeItem("loop", directory: true)
 
-        let rows = TrashTree.folderRows(
+        let rows = TrashTree.rows(
             roots: [folder],
             children: [folder.url.path: [child]],
             expanded: [folder.url.path, child.url.path],
-            maxDepth: 2
+            maxDepth: 2,
+            kind: .folder
         )
 
         #expect(rows.count == 3)
         #expect(rows.map { $0.depth } == [0, 1, 2])
+    }
+
+    @Test("A kind filter narrows the items but keeps the folders")
+    func rowsKeepTheFoldersUnderAKindFilter() {
+        let folder = makeItem("folder", directory: true)
+        let image = makeItem("photo.jpg", kind: .image)
+        let text = makeItem("notes.txt", kind: .text)
+
+        let rows = TrashTree.rows(
+            roots: [image, text, folder],
+            children: [:],
+            expanded: [],
+            kind: .image
+        )
+
+        #expect(rows.map { $0.item.name } == ["photo.jpg", "folder"])
+    }
+
+    @Test("An opened folder shows only the items of the kind that is being shown")
+    func rowsFilterTheContentsOfAnOpenedFolder() {
+        let folder = makeItem("folder", directory: true)
+        let image = makeItem("photo.jpg", kind: .image)
+        let text = makeItem("notes.txt", kind: .text)
+
+        let rows = TrashTree.rows(
+            roots: [folder],
+            children: [folder.url.path: [image, text]],
+            expanded: [folder.url.path],
+            kind: .image
+        )
+
+        #expect(rows.map { $0.item.name } == ["folder", "photo.jpg"])
+    }
+
+    @Test("A folder that holds only files is still worth opening")
+    func foldersWithOnlyFilesAreListed() {
+        let folder = makeItem("folder", directory: true)
+        let text = makeItem("notes.txt", kind: .text)
+
+        #expect(TrashTree.isListed(folder, kind: .text))
+        #expect(TrashTree.isListed(text, kind: .text))
+        #expect(!TrashTree.isListed(text, kind: .image))
+    }
+
+    @Test("The folders come first in the tree")
+    func foldersComeFirst() {
+        let folder = makeItem("folder", directory: true)
+        let other = makeItem("other", directory: true)
+        let file = makeItem("notes.txt", kind: .text)
+        let image = makeItem("photo.jpg", kind: .image)
+
+        let ordered = TrashTree.foldersFirst([file, folder, image, other])
+
+        #expect(ordered.map { $0.name } == ["folder", "other", "notes.txt", "photo.jpg"])
     }
 
     // MARK: Helpers

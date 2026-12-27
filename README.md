@@ -94,21 +94,21 @@ instead of an empty list.
   structure the Trash folder actually has on disk (a trashed folder keeps the tree
   inside it), **not** a hierarchy rebuilt from the put-back records: macOS files a
   deleted file flat into the trash root and remembers where it came from separately.
-  The rules live in `TrashTree` in `TrashCore` and are unit-tested there. The
-  "Folder" filter shows the same tree, limited to the folders in it.
+  The rules live in `TrashTree` in `TrashCore` and are unit-tested there, and every
+  view uses that tree — there is no flat list of everything.
 - **A filter strip under the toolbar**: which *kind* of file is shown is a filter, not a
   place, so it gets a row of its own. Every kind carries its icon *and* its name, because
-  the icons alone cannot tell a PDF page from a text page. "All" is the whole trash with
-  its folder structure; a kind is a flat question ("every image"), so it answers with a
-  flat list.
-- **"Folder" is a tree, not a list**: the trash's folders are a structure, so the folder
-  filter answers with one — the folders at the top of the trash, and under every opened
-  folder the folders inside it, indented, to any depth. Only folders are in it: an
-  application bundle is a directory on disk but it is its own kind, and a file is not a
-  directory at all. The folders inside a folder are read when that folder is opened
-  rather than by walking the whole trash up front, and what is inside a folder — files
-  included — is one click away in the detail pane. The rule lives in
-  `TrashTree.folderRows` in `TrashCore` and is unit-tested there.
+  the icons alone cannot tell a PDF page from a text page. **Directory** is the whole
+  trash, as the tree it really is; a kind narrows what is listed *inside* that tree — the
+  folders stay, because they are how the files are arranged, and the files of the other
+  kinds go.
+- **There is no flat list of everything**: the tree is the only shape the list has, so
+  "every image in the trash" is answered in the folders those images sit in, not in one
+  long row-less list. A folder that holds only files is still a folder you can open —
+  those files are the whole point of opening it. The folders come first at every level,
+  the way a file browser shows them, and what is inside a folder is read when that folder
+  is opened rather than by walking the whole trash up front. The rules live in
+  `TrashTree` in `TrashCore` and are unit-tested there.
 - **Folder or kind, not both**: the two are two ways of looking at the trash. Picking a
   folder shows that folder; picking a kind shows that kind from *every* trash folder.
   Choosing a folder leaves the by-kind view behind.
