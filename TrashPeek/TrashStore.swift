@@ -2,36 +2,6 @@ import Foundation
 import Combine
 import TrashCore
 
-/// A small async semaphore for recursive folder measurement.
-private actor FolderMeasurementGate {
-    private var permits: Int
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    init(permits: Int) {
-        self.permits = permits
-    }
-
-    func acquire() async {
-        if permits > 0 {
-            permits -= 1
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-    }
-
-    func release() {
-        if let first = waiters.first {
-            waiters.removeFirst()
-            // The permit is transferred directly to the waiter.
-            first.resume()
-        } else {
-            permits += 1
-        }
-    }
-}
-
 /// Main-actor state for the trash browser: what was found, what is selected, and the
 /// (always user-confirmed) destructive actions.
 ///
@@ -138,14 +108,30 @@ final class TrashStore: ObservableObject {
     /// A kind filter narrows what is listed inside that structure, not the structure
     /// itself: the folders stay, because they are how the items are arranged.
     var listRows: [TrashTreeRow] {
-        if let cachedListRows { return cachedListRows }
-        let rows = TrashTree.rows(
-            roots: treeRoots,
-            children: folderChildren,
-            expanded: expandedFolders,
-            kind: kindFilter
-        )
-        cachedListRows = rows
+        let structural: [TrashTreeRow]
+        if let cachedListRows {
+            structural = cachedListRows
+        } else {
+            structural = TrashTree.rows(
+                roots: treeRoots,
+                children: folderChildren,
+                expanded: expandedFolders,
+                kind: kindFilter
+            )
+            cachedListRows = structural
+        }
+
+        guard !measuredFolders.isEmpty else {
+            cachedOnScreenItems = structural.map(\.item)
+            return structural
+        }
+        // The tree shape is cached. A measurement only replaces that row's item
+        // values; it does not re-sort or rebuild the hierarchy.
+        let rows = structural.map { row -> TrashTreeRow in
+            guard let measured = measuredFolders[row.item.id] else { return row }
+            let item = row.item.measured(size: measured.size, fileCount: measured.files)
+            return TrashTreeRow(item: item, depth: row.depth, isExpanded: row.isExpanded)
+        }
         cachedOnScreenItems = rows.map(\.item)
         return rows
     }
@@ -201,12 +187,20 @@ final class TrashStore: ObservableObject {
     func toggleFolder(_ item: TrashItem) {
         guard item.isDirectory else { return }
         let path = item.url.path
+        measurementGeneration += 1
+        // The running pass clears the handle in its defer and reschedules the
+        // entries that were interrupted; nil-ing it here could let two passes run.
+        measurementTask?.cancel()
         if expandedFolders.contains(path) {
             expandedFolders.remove(path)
+            scheduleMeasurementPass()
             return
         }
         expandedFolders.insert(path)
         Task { await loadChildren(of: item) }
+        scheduleMeasurementPass()
+        // Defer pending measurements again after this expansion settles.
+        scheduleMeasurementPass()
     }
 
     private func loadChildren(of item: TrashItem) async {
@@ -243,32 +237,8 @@ final class TrashStore: ObservableObject {
         }
         // Already sorted off the main actor by the loading task.
         folderChildren[path] = children
-        // The sub-folders just appeared; find out which of them are themselves empty
-        // so none of them wears a triangle that leads nowhere. This runs after the
-        // contents are on screen, not as part of opening the parent.
-        Task { await probeEmptyFolders(children) }
-    }
-
-    /// Checks folders for emptiness without reading them fully.
-    ///
-    /// The check stops at the first visible entry, so a large folder is not
-    /// enumerated. Folders whose contents are already loaded are decided from those
-    /// contents instead.
-    private func probeEmptyFolders(_ candidates: [TrashItem]) async {
-        let pending: [(path: String, url: URL)] = candidates.compactMap { folder in
-            guard folder.kind == .folder, folderChildren[folder.url.path] == nil else { return nil }
-            return (folder.url.path, folder.url)
-        }
-        guard !pending.isEmpty else { return }
-
-        // One detached walk for the whole batch and one UI update at the end, rather
-        // than a task and an objectWillChange for every individual folder.
-        let confirmed = await Task.detached {
-            Set(pending.filter { !TrashScanner.hasVisibleContents($0.url) }.map(\.path))
-        }.value
-        let stillUnloaded = confirmed.filter { folderChildren[$0] == nil }
-        guard !stillUnloaded.isEmpty else { return }
-        emptyFolders.formUnion(stillUnloaded)
+        // No eager probe of every sub-folder: opening the parent is the priority.
+        // A child that turns out to be empty loses its triangle when it is opened.
     }
 
     /// Bumped every time the selection is moved on the user's behalf (after a delete or a
@@ -276,11 +246,33 @@ final class TrashStore: ObservableObject {
     /// selection change carries no such intent, so it must not be used as the trigger.
     @Published private(set) var scrollRequest = 0
 
-    private var measuring = Set<TrashItem.ID>()
-    /// Recursive folder sizes are disk-heavy. Without a bound, opening a folder full
-    /// of folders starts one full recursive enumeration per visible row and they
-    /// all contend with the expansion the user is waiting for.
-    private let measurementGate = FolderMeasurementGate(permits: 2)
+    /// Measured directory sizes, kept apart from the scanned items.
+    ///
+    /// Writing these back into `items` / `folderChildren` changed those arrays and
+    /// invalidated the whole sorted tree once per folder. A size is display metadata,
+    /// not structure, so it lives in its own published dictionary.
+    @Published private var measuredFolders: [TrashItem.ID: (size: UInt64, files: Int)] = [:] {
+        didSet {
+            if sort.column == .size {
+                invalidateVisibleCache()
+                return
+            }
+            // Keep the order and tree structure, but let the icon/column views see
+            // the measured value too. List rows apply it when they are rendered.
+            if let cached = cachedVisibleItems {
+                cachedVisibleItems = cached.map { item in
+                    guard let measured = measuredFolders[item.id] else { return item }
+                    return item.measured(size: measured.size, fileCount: measured.files)
+                }
+            }
+        }
+    }
+
+    /// Folders waiting for the idle measurement pass.
+    private var pendingMeasurements: [TrashItem] = []
+    private var measurementTask: Task<Void, Never>?
+    private var measurementGeneration = 0
+
 
     // MARK: - Derived
 
@@ -313,6 +305,12 @@ final class TrashStore: ObservableObject {
             }
         }
 
+        if !measuredFolders.isEmpty {
+            result = result.map { item in
+                guard let measured = measuredFolders[item.id] else { return item }
+                return item.measured(size: measured.size, fileCount: measured.files)
+            }
+        }
         result = sort.sorted(result)
         cachedVisibleItems = result
         return result
@@ -491,37 +489,81 @@ final class TrashStore: ObservableObject {
         selection = selection.filter { id in collected.contains { $0.id == id } }
 
         emptyFolders = []
-        Task { await probeEmptyFolders(items) }
-
+        measuredFolders = [:]
+        pendingMeasurements = []
+        measurementTask?.cancel()
+        measurementTask = nil
     }
 
     // MARK: - Measurement
 
-    /// Fills in a directory's size and file count the first time it is needed.
+    /// Asks for a directory's size. The recursive walk is deferred until the user
+    /// has stopped opening folders, and only one folder is measured at a time:
+    /// expanding a directory never waits behind a screen full of size scans.
     func measureIfNeeded(_ item: TrashItem) async {
-        guard item.isDirectory, item.size == nil, !measuring.contains(item.id) else { return }
-        measuring.insert(item.id)
-        defer { measuring.remove(item.id) }
+        guard item.isDirectory,
+              item.size == nil,
+              measuredFolders[item.id] == nil,
+              !pendingMeasurements.contains(where: { $0.id == item.id }) else { return }
+        pendingMeasurements.append(item)
+        scheduleMeasurementPass()
+    }
 
-        await measurementGate.acquire()
-        defer { Task { await measurementGate.release() } }
-        // The row may have left the screen while waiting for a permit.
-        if Task.isCancelled { return }
-
-        let url = item.url
-        let result = await Task.detached { TrashScanner.measure(url) }.value
-
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index] = items[index].measured(size: result.size, fileCount: result.files)
-            return
+    private func scheduleMeasurementPass() {
+        guard measurementTask == nil, !pendingMeasurements.isEmpty else { return }
+        let generation = measurementGeneration
+        measurementTask = Task { @MainActor [weak self] in
+            // A short debounce covers a run of disclosure-triangle clicks.
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.runMeasurementPass(generation: generation)
         }
-        // The item may be inside a folder that is open, in which case it is not in
-        // `items` but in that folder's contents.
-        for (path, children) in folderChildren {
-            guard let index = children.firstIndex(where: { $0.id == item.id }) else { continue }
-            var updated = children
-            updated[index] = updated[index].measured(size: result.size, fileCount: result.files)
-            folderChildren[path] = updated
+    }
+
+    private func runMeasurementPass(generation: Int) async {
+        // Keep the task handle for the whole pass: opening another folder cancels it
+        // even while one recursive scan is running. The interrupted entries get a
+        // fresh idle pass once the old task has actually exited.
+        defer {
+            measurementTask = nil
+            if !pendingMeasurements.isEmpty { scheduleMeasurementPass() }
+        }
+
+        while !Task.isCancelled, generation == measurementGeneration {
+            // Contents still loading get the disk first.
+            if !loadingFolders.isEmpty {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                continue
+            }
+
+            guard !pendingMeasurements.isEmpty else { return }
+            let item = pendingMeasurements.removeFirst()
+
+            // A collapsed or filtered-out row no longer needs a size.
+            guard onScreenItems.contains(where: { $0.id == item.id }) else { continue }
+
+            let url = item.url
+            let scan = Task.detached {
+                TrashScanner.measure(url) { Task.isCancelled }
+            }
+            let result = await withTaskCancellationHandler {
+                await scan.value
+            } onCancel: {
+                scan.cancel()
+            }
+
+            if Task.isCancelled || generation != measurementGeneration {
+                // The user started browsing again. Put it back for the next idle pass.
+                if !pendingMeasurements.contains(where: { $0.id == item.id }) {
+                    pendingMeasurements.insert(item, at: 0)
+                }
+                scheduleMeasurementPass()
+                return
+            }
+
+            measuredFolders[item.id] = (result.size, result.files)
+            // Yield between folders so selection and scrolling stay responsive.
+            try? await Task.sleep(nanoseconds: 80_000_000)
         }
     }
 

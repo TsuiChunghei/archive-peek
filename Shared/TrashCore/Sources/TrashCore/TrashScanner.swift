@@ -156,7 +156,8 @@ public struct TrashScanner: Sendable {
     /// millions of files cannot stall the UI. `isPartial` reports that the cap was hit.
     public static func measure(
         _ url: URL,
-        entryLimit: Int = 50_000
+        entryLimit: Int = 50_000,
+        shouldStop: () -> Bool = { false }
     ) -> (size: UInt64, files: Int, isPartial: Bool) {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(
@@ -175,6 +176,9 @@ public struct TrashScanner: Sendable {
         for case let child as URL in enumerator {
             seen += 1
             if seen > entryLimit { return (size, files, true) }
+            // Browsing always wins over size measurement. The partial result is
+            // discarded by the caller when it cancels this scan.
+            if seen & 31 == 0 && shouldStop() { return (size, files, false) }
             // The same files the list hides are not part of the user's folder.
             if isFinderMetadata(child) {
                 if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
