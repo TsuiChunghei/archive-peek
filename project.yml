@@ -7,19 +7,16 @@ name: ArchivePeek
 
 options:
   bundleIdPrefix: com.archivepeek
-  # The project-wide default. TrashPeek overrides it to 12.0 below; the Quick Look
-  # extension stays at 13.
+  # TrashPeek runs on macOS 12: everything it uses is either older than that or
+  # written without a 13/14-only API.
   deploymentTarget:
-    macOS: "13.0"
+    macOS: "12.0"
   createIntermediateGroups: true
   groupSortPosition: none
 
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    # Ad-hoc signing ("Sign to Run Locally"): no Apple Developer account needed.
-    # Hardened Runtime is deliberately OFF: it is meaningless for an ad-hoc signature and
-    # quicklookd refuses to load ad-hoc/hardened appex bundles on recent macOS.
     ENABLE_HARDENED_RUNTIME: NO
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
@@ -81,121 +78,10 @@ targets:
         DEVELOPMENT_TEAM: ""
         PROVISIONING_PROFILE_SPECIFIER: ""
 
-  ArchivePeek:
-    type: application
-    platform: macOS
-    sources:
-      - path: ArchivePeek
-        excludes:
-          - "**/*.entitlements"
-    entitlements:
-      path: ArchivePeek/ArchivePeek.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.files.user-selected.read-only: true
-    dependencies:
-      - package: ArchiveCore
-      # embed puts the .appex into Contents/PlugIns during the build; without it the
-      # extension is compiled but never ships inside the app.
-      - target: ArchivePeekExtension
-        embed: true
-    info:
-      path: ArchivePeek/Info.plist
-      properties:
-        CFBundleName: ArchivePeek
-        CFBundleDisplayName: ArchivePeek
-        LSApplicationCategoryType: public.app-category.utilities
-        NSHumanReadableCopyright: "ArchivePeek"
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # 7z / RAR / XZ are NOT declared by macOS. Without these entries the extension is
-        # never offered for them, no matter what QLSupportedContentTypes lists.
-        # zip / tar / gzip / bzip2 are system-declared and must not be redeclared here.
-        UTImportedTypeDeclarations:
-          - UTTypeIdentifier: org.7-zip.7-zip-archive
-            UTTypeDescription: 7-Zip archive
-            UTTypeConformsTo:
-              - public.data
-              - public.archive
-            UTTypeTagSpecification:
-              public.filename-extension:
-                - 7z
-              public.mime-type: application/x-7z-compressed
-          - UTTypeIdentifier: com.rarlab.rar-archive
-            UTTypeDescription: RAR archive
-            UTTypeConformsTo:
-              - public.data
-              - public.archive
-            UTTypeTagSpecification:
-              public.filename-extension:
-                - rar
-              public.mime-type: application/vnd.rar
-          - UTTypeIdentifier: org.tukaani.xz-archive
-            UTTypeDescription: XZ archive
-            UTTypeConformsTo:
-              - public.data
-              - public.archive
-            UTTypeTagSpecification:
-              public.filename-extension:
-                - xz
-                - txz
-              public.mime-type: application/x-xz
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.archivepeek.ArchivePeek
-        CODE_SIGN_ENTITLEMENTS: ArchivePeek/ArchivePeek.entitlements
-
-  ArchivePeekExtension:
-    type: app-extension
-    platform: macOS
-    sources:
-      - path: ArchivePeekExtension
-        excludes:
-          - "**/*.entitlements"
-    entitlements:
-      path: ArchivePeekExtension/ArchivePeekExtension.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.files.user-selected.read-only: true
-    dependencies:
-      - package: ArchiveCore
-    info:
-      path: ArchivePeekExtension/Info.plist
-      properties:
-        CFBundleName: ArchivePeekExtension
-        CFBundleDisplayName: ArchivePeek Quick Look
-        NSHumanReadableCopyright: "ArchivePeek"
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.quicklook.preview
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PreviewViewController
-          NSExtensionAttributes:
-            QLSupportedContentTypes:
-              - public.zip-archive
-              - com.pkware.zip-archive
-              - public.tar-archive
-              - org.gnu.gnu-zip-archive
-              - public.bzip2-archive
-              - org.tukaani.xz-archive
-              - org.7-zip.7-zip-archive
-              - com.rarlab.rar-archive
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.archivepeek.ArchivePeek.QuickLookExtension
-        CODE_SIGN_ENTITLEMENTS: ArchivePeekExtension/ArchivePeekExtension.entitlements
-        SKIP_INSTALL: YES
-
 schemes:
   TrashPeek:
     build:
       targets:
         TrashPeek: all
-    run:
-      config: Debug
-  ArchivePeek:
-    build:
-      targets:
-        ArchivePeek: all
     run:
       config: Debug

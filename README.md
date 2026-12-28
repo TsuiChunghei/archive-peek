@@ -1,5 +1,7 @@
 # TrashPeek
 
+**English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+
 A macOS trash manager that shows file contents macOS itself refuses to show.
 
 Browse, preview, restore and permanently delete anything in the Trash — without going
@@ -32,8 +34,6 @@ path cannot take the feature down.
 ```text
 archive-peek/
 ├── TrashPeek/                    # trash manager app (SwiftUI, non-sandboxed)
-├── ArchivePeek/                  # host app (SwiftUI): drop-a-file harness + registration check
-├── ArchivePeekExtension/         # Quick Look appex (AppKit): the actual Finder preview
 ├── Shared/ArchiveCore/           # archive parsing, plain SwiftPM package
 ├── Shared/TrashCore/             # trash scanning, put-back metadata, file operations
 ├── Scripts/generate-project.sh   # regenerates the .xcodeproj from project.yml
@@ -45,8 +45,7 @@ archive-peek/
 `Scripts/generate-project.sh`; editing the project file directly means losing changes on
 the next regeneration.
 
-Bundle IDs are `com.archivepeek.TrashPeek`, `com.archivepeek.ArchivePeek` and
-`com.archivepeek.ArchivePeek.QuickLookExtension` — change them in `project.yml` if you
+The bundle ID is `com.archivepeek.TrashPeek` — change it in `project.yml` if you
 have a domain you'd rather use.
 
 ---
@@ -254,24 +253,11 @@ swift build && swift test
 
 ---
 
-## Also in this repository
-
-`ArchivePeek/` and `ArchivePeekExtension/` hold a second app: a **Quick Look extension**
-that shows what is inside a ZIP/TAR/GZ/BZ2/XZ/7z/RAR when you press **space** on it in
-Finder. It is source only — it is not part of the release and the app above does not
-install it — but it shares the archive core (`Shared/ArchiveCore`) with TrashPeek, which
-is what previews an archive that is sitting in the trash.
-
-Two things to know if you build it yourself:
-
-- **The entitlements live in `project.yml`, not in the `.entitlements` files.** XcodeGen
-  overwrites those plist files on every `generate` from the `properties` under
-  `entitlements:`, so a hand-edited plist is silently reset — and a Quick Look extension
-  without `com.apple.security.app-sandbox` is rejected by `quicklookd`.
-- **`ENABLE_HARDENED_RUNTIME` is NO** for ad-hoc signing: it is meaningless without a real
-  signing identity and can stop `quicklookd` from loading the extension.
-
 ## The archive core (`Shared/ArchiveCore`)
+
+Powers TrashPeek's preview of an archive sitting in the trash. (A second app — a Finder
+Quick Look extension built on the same core — used to live in `ArchivePeek/` and
+`ArchivePeekExtension/`; it was removed from the repository.)
 
 Standalone SwiftPM package, builds with just the Command Line Tools:
 
@@ -318,11 +304,9 @@ truncated archives, encrypted archives, non-archives and missing files.
   APIs — `ObservableObject` instead of `@Observable`, a hand-drawn empty state instead
   of `ContentUnavailableView`, `VStack` instead of `Grid`. Built against Xcode 27.
 - On macOS 12 the list rows keep the system's own separator (`listRowSeparator` is
-  macOS 13+), and the Quick Look extension target stays at macOS 13.
+  macOS 13+).
 - SWCompression is pure Swift with no C dependencies — chosen over `libarchive`, whose
   headers are not guaranteed present in current macOS SDKs.
 - `swift test` runs both suites under Xcode; it needs Xcode's XCTest / swift-testing macro
   plugin, which the Command Line Tools do not ship.
-- Legacy `.qlgenerator` bundles are ignored on macOS 15+; only app extensions work.
-- Deployment target, bundle IDs, signing, entitlements and the UTI declarations all
-  live in `project.yml`.
+- Deployment target, bundle ID and signing all live in `project.yml`.
