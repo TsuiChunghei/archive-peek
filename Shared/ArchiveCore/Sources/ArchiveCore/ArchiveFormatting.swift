@@ -15,13 +15,20 @@ public enum ArchiveFormatting: Sendable {
         return byteCount(value)
     }
 
-    public static func date(_ date: Date?) -> String {
-        guard let date else { return "—" }
+    // DateFormatter creation is expensive (ICU/locale setup) and dominates large-tree
+    // rendering when rebuilt per row. Formatting with a shared instance is thread-safe
+    // on macOS 10.9+, hence `nonisolated(unsafe)` rather than a per-call instance.
+    private nonisolated(unsafe) static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         formatter.locale = Locale.current
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    public static func date(_ date: Date?) -> String {
+        guard let date else { return "—" }
+        return dateFormatter.string(from: date)
     }
 
     /// POSIX permissions rendered as `rwxr-xr-x`, or `—` when the archive stores none.
